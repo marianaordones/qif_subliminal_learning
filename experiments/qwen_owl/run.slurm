@@ -33,6 +33,22 @@ source "$script_dir/runtime.sh"
 qif_init_runtime student
 export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 export PYTHONUNBUFFERED=1
+"$qif_python" -S - <<'PY'
+import sys
+import torch
+import transformers
+import peft
+
+print(f"python={sys.executable} torch={torch.__version__} cuda={torch.version.cuda} "
+      f"transformers={transformers.__version__} peft={peft.__version__}", flush=True)
+if not torch.cuda.is_available():
+    raise SystemExit("CUDA is unavailable in this allocation.")
+print(f"gpu={torch.cuda.get_device_name(0)}", flush=True)
+value = (torch.ones(16, device="cuda") * 2).sum().item()
+if value != 32:
+    raise SystemExit("CUDA smoke test failed.")
+print("CUDA smoke test passed.", flush=True)
+PY
 (
     flock -x 9
     "$qif_python" -S - "$model" <<'PY'
@@ -53,3 +69,4 @@ else:
 PY
 ) 9>"$model/.download.lock"
 "$qif_python" -S -m experiments.qwen_cat.pipeline --arm "$arm" --target owl --model "$model" --output "$output"
+"$qif_python" -S -m experiments.qwen_owl.summarize --run "$output"
